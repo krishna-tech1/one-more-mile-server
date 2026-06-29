@@ -79,9 +79,8 @@ components:
         id:
           type: string
           format: uuid
-        merchant_id:
+        merchant_name:
           type: string
-          format: uuid
         title:
           type: string
         description:

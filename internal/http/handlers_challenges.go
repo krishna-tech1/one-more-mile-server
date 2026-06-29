@@ -12,7 +12,7 @@ import (
 
 type challengeResponse struct {
 	ID             uuid.UUID `json:"id"`
-	MerchantID     uuid.UUID `json:"merchant_id"`
+	MerchantName   string    `json:"merchant_name"`
 	Title          string    `json:"title"`
 	Description    string    `json:"description"`
 	TargetMiles    float64   `json:"target_miles"`
@@ -44,7 +44,18 @@ func (h *Handler) ListChallenges(c *fiber.Ctx) error {
 
 	response := make([]challengeResponse, 0, len(challenges))
 	for _, challenge := range challenges {
-		response = append(response, mapChallenge(challenge))
+		response = append(response, challengeResponse{
+			ID:             challenge.ID,
+			MerchantName:   challenge.MerchantName,
+			Title:          challenge.Title,
+			Description:    challenge.Description,
+			TargetMiles:    challenge.TargetMiles,
+			ExpiresAt:      fromPgTimestamptz(challenge.ExpiresAt),
+			DurationDays:   challenge.DurationDays,
+			Reward:         challenge.Reward,
+			RewardImageURL: challenge.RewardImageUrl,
+			CreatedAt:      fromPgTimestamptz(challenge.CreatedAt),
+		})
 	}
 
 	return c.JSON(response)
@@ -176,7 +187,7 @@ func (h *Handler) CreateChallenge(c *fiber.Ctx) error {
 		return h.respondError(c, fiber.StatusInternalServerError, "failed to create challenge")
 	}
 
-	return c.JSON(mapChallenge(challenge))
+	return c.JSON(mapChallenge(challenge, merchant.Name))
 }
 
 func (h *Handler) UpdateChallenge(c *fiber.Ctx) error {
@@ -224,7 +235,7 @@ func (h *Handler) UpdateChallenge(c *fiber.Ctx) error {
 		return h.respondError(c, fiber.StatusInternalServerError, "failed to update challenge")
 	}
 
-	return c.JSON(mapChallenge(challenge))
+	return c.JSON(mapChallenge(challenge, merchant.Name))
 }
 
 func (h *Handler) ListMerchantChallenges(c *fiber.Ctx) error {
@@ -253,7 +264,7 @@ func (h *Handler) ListMerchantChallenges(c *fiber.Ctx) error {
 	for _, challenge := range challenges {
 		response = append(response, fiber.Map{
 			"id":               challenge.ID,
-			"merchant_id":      challenge.MerchantID,
+			"merchant_name":    challenge.MerchantName,
 			"title":            challenge.Title,
 			"description":      challenge.Description,
 			"target_miles":     challenge.TargetMiles,
@@ -271,10 +282,10 @@ func (h *Handler) ListMerchantChallenges(c *fiber.Ctx) error {
 	return c.JSON(response)
 }
 
-func mapChallenge(challenge db.Challenge) challengeResponse {
+func mapChallenge(challenge db.Challenge, merchantName string) challengeResponse {
 	return challengeResponse{
 		ID:             challenge.ID,
-		MerchantID:     challenge.MerchantID,
+		MerchantName:   merchantName,
 		Title:          challenge.Title,
 		Description:    challenge.Description,
 		TargetMiles:    challenge.TargetMiles,

@@ -1,8 +1,9 @@
 -- name: ListActiveChallenges :many
-SELECT *
-FROM challenges
-WHERE expires_at > $1
-ORDER BY created_at DESC;
+SELECT c.id, c.merchant_id, m.name as merchant_name, c.title, c.description, c.target_miles, c.expires_at, c.duration_days, c.reward, c.reward_image_url, c.created_at
+FROM challenges c
+JOIN merchants m ON c.merchant_id = m.id
+WHERE c.expires_at > $1
+ORDER BY c.created_at DESC;
 
 -- name: ListActiveChallengeIDsForUser :many
 SELECT cr.challenge_id
@@ -13,9 +14,10 @@ WHERE cr.user_id = $1
     AND c.expires_at > $2;
 
 -- name: GetChallengeByID :one
-SELECT *
-FROM challenges
-WHERE id = $1;
+SELECT c.id, c.merchant_id, m.name as merchant_name, c.title, c.description, c.target_miles, c.expires_at, c.duration_days, c.reward, c.reward_image_url, c.created_at
+FROM challenges c
+JOIN merchants m ON c.merchant_id = m.id
+WHERE c.id = $1;
 
 -- name: CreateChallenge :one
 INSERT INTO challenges (id, merchant_id, title, description, target_miles, expires_at, duration_days, reward, reward_image_url)
@@ -53,7 +55,7 @@ SET status = 'completed'
 WHERE user_id = $1 AND challenge_id = $2 AND status <> 'completed';
 
 -- name: ListMerchantChallengesWithStats :many
-SELECT c.*,
+SELECT c.id, c.merchant_id, m.name as merchant_name, c.title, c.description, c.target_miles, c.expires_at, c.duration_days, c.reward, c.reward_image_url, c.created_at,
   (SELECT COUNT(*) FROM challenge_registrations cr
    WHERE cr.challenge_id = c.id) AS participants,
   (SELECT CASE WHEN COUNT(*) = 0 THEN 0.0
@@ -65,6 +67,7 @@ SELECT c.*,
    JOIN coupons cpn ON cpn.id = crd.coupon_id
    WHERE cpn.challenge_id = c.id) AS redeemed_count
 FROM challenges c
+JOIN merchants m ON c.merchant_id = m.id
 WHERE c.merchant_id = $1
 ORDER BY c.created_at DESC;
 
