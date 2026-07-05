@@ -23,9 +23,7 @@ type Config struct {
 	MaxGPSSpeedMPH         float64
 	MaxStepsPerMinute      float64
 	MaxStrideLengthMeters  float64
-	TwilioAccountSID       string
-	TwilioAuthToken        string
-	TwilioVerifyServiceSID string
+	FirebaseProjectID      string
 	R2AccessKeyID          string
 	R2SecretAccessKey      string
 	R2Endpoint             string
@@ -45,9 +43,7 @@ func Load() (Config, error) {
 		DatabaseURL:            os.Getenv("DATABASE_URL"),
 		JWTSecret:              os.Getenv("JWT_SECRET"),
 		RedisUrl:               os.Getenv("REDIS_URL"),
-		TwilioAccountSID:       os.Getenv("TWILIO_ACCOUNT_SID"),
-		TwilioAuthToken:        os.Getenv("TWILIO_AUTH_TOKEN"),
-		TwilioVerifyServiceSID: os.Getenv("TWILIO_VERIFY_SERVICE_SID"),
+		FirebaseProjectID:      os.Getenv("FIREBASE_PROJECT_ID"),
 		R2AccessKeyID:          os.Getenv("R2_ACCESS_KEY_ID"),
 		R2SecretAccessKey:      os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2Endpoint:             os.Getenv("R2_ENDPOINT"),

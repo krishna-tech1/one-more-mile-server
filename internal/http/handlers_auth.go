@@ -9,7 +9,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	verify "github.com/twilio/twilio-go/rest/verify/v2"
+	"github.com/jackc/pgx/v5"
 
 	"one-more-mile/server/internal/http/middleware"
 	db "one-more-mile/server/internal/sqlc"
@@ -39,18 +39,15 @@ func (h *Handler) SendOTP(c *fiber.Ctx) error {
 		return h.respondError(c, fiber.StatusInternalServerError, "internal error")
 	}
 
-	if h.twilioEnabled() {
-		if err := h.sendTwilioOTP(req.Phone); err != nil {
-			return h.respondError(c, fiber.StatusBadRequest, "failed to send otp")
-		}
-	}
+	// Twilio removed. For Firebase, OTP is sent on client side. Just returning 200 OK.
 
 	return c.JSON(fiber.Map{"message": "success"})
 }
 
 type verifyOTPRequest struct {
-	Phone string `json:"phone" validate:"required"`
-	Code  string `json:"code" validate:"required"`
+	Phone   string `json:"phone"`
+	Code    string `json:"code"`
+	IDToken string `json:"id_token"`
 }
 
 type verifyOTPResponse struct {
@@ -67,22 +64,39 @@ func (h *Handler) VerifyOTP(c *fiber.Ctx) error {
 	ctx, cancel := h.requestContext()
 	defer cancel()
 
-	if h.twilioEnabled() {
-		if err := h.verifyTwilioOTP(req.Phone, req.Code); err != nil {
-			return h.respondError(c, fiber.StatusUnauthorized, "invalid otp")
+	var phone string
+
+	if h.firebaseAuth != nil {
+		if req.IDToken == "" {
+			return h.respondError(c, fiber.StatusBadRequest, "missing id_token")
 		}
+		token, err := h.firebaseAuth.VerifyIDToken(ctx, req.IDToken)
+		if err != nil {
+			return h.respondError(c, fiber.StatusUnauthorized, "invalid id_token")
+		}
+		phoneNumber, ok := token.Claims["phone_number"].(string)
+		if !ok || phoneNumber == "" {
+			return h.respondError(c, fiber.StatusUnauthorized, "token missing phone number")
+		}
+		phone = phoneNumber
+	} else {
+		// Mock mode for local testing
+		if req.Phone == "" || req.Code == "" {
+			return h.respondError(c, fiber.StatusBadRequest, "missing phone or code for bypass")
+		}
+		phone = req.Phone
 	}
 
-	user, err := h.db.GetUserByPhone(ctx, req.Phone)
+	user, err := h.db.GetUserByPhone(ctx, phone)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			userRole := db.UserRoleUser
-			if h.isEmployeePhone(ctx, req.Phone) {
+			if h.isEmployeePhone(ctx, phone) {
 				userRole = db.UserRoleEmployee
 			}
 			user, err = h.db.CreateUser(ctx, db.CreateUserParams{
 				ID:    uuid.New(),
-				Phone: req.Phone,
+				Phone: phone,
 				Role:  userRole,
 			})
 			if err != nil {
@@ -100,7 +114,7 @@ func (h *Handler) VerifyOTP(c *fiber.Ctx) error {
 		return h.respondError(c, fiber.StatusForbidden, "user is banned")
 	}
 
-	if h.isEmployeePhone(ctx, req.Phone) && user.Role != db.UserRoleEmployee {
+	if h.isEmployeePhone(ctx, phone) && user.Role != db.UserRoleEmployee {
 		if err := h.db.UpdateUserRole(ctx, db.UpdateUserRoleParams{
 			ID:   user.ID,
 			Role: db.UserRoleEmployee,
@@ -126,48 +140,4 @@ func (h *Handler) isEmployeePhone(ctx context.Context, phone string) bool {
 	return err == nil
 }
 
-func (h *Handler) twilioEnabled() bool {
-	return h.twilioClient != nil && strings.TrimSpace(h.twilioVerifyServiceID) != ""
-}
 
-func (h *Handler) sendTwilioOTP(phone string) error {
-	params := &verify.CreateVerificationParams{}
-	params.SetTo(phone)
-	params.SetChannel("sms")
-
-	resp, err := h.twilioClient.VerifyV2.CreateVerification(h.twilioVerifyServiceID, params)
-	if err != nil {
-		return err
-	}
-	if resp == nil || resp.Status == nil {
-		return errors.New("twilio verification failed")
-	}
-
-	status := strings.ToLower(*resp.Status)
-	if status != "pending" && status != "approved" {
-		return errors.New("twilio verification failed")
-	}
-
-	return nil
-}
-
-func (h *Handler) verifyTwilioOTP(phone, code string) error {
-	params := &verify.CreateVerificationCheckParams{}
-	params.SetTo(phone)
-	params.SetCode(code)
-
-	resp, err := h.twilioClient.VerifyV2.CreateVerificationCheck(h.twilioVerifyServiceID, params)
-	if err != nil {
-		return err
-	}
-	if resp == nil || resp.Status == nil {
-		return errors.New("invalid otp")
-	}
-
-	status := strings.ToLower(*resp.Status)
-	if status != "approved" {
-		return errors.New("invalid otp")
-	}
-
-	return nil
-}

@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-	"github.com/twilio/twilio-go"
+	"firebase.google.com/go/v4/auth"
 
 	"one-more-mile/server/internal/config"
 	"one-more-mile/server/internal/http/middleware"
@@ -25,14 +25,13 @@ type Handler struct {
 	pool                  *pgxpool.Pool
 	redis                 *redis.Client
 	validate              *validator.Validate
-	twilioClient          *twilio.RestClient
-	twilioVerifyServiceID string
+	firebaseAuth          *auth.Client
 	r2Presigner           *s3.PresignClient
 	r2InitErr             error
 }
 
 func NewHandler(cfg config.Config, queries *db.Queries, pool *pgxpool.Pool, redisClient *redis.Client) *Handler {
-	twilioClient := infra.NewTwilioClient(cfg.TwilioAccountSID, cfg.TwilioAuthToken)
+	firebaseAuth := infra.NewFirebaseAuth(cfg.FirebaseProjectID)
 	presigner, presignErr := infra.NewR2PresignClient(context.Background(), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2Endpoint, cfg.R2Region)
 
 	return &Handler{
@@ -41,8 +40,7 @@ func NewHandler(cfg config.Config, queries *db.Queries, pool *pgxpool.Pool, redi
 		pool:                  pool,
 		redis:                 redisClient,
 		validate:              validator.New(),
-		twilioClient:          twilioClient,
-		twilioVerifyServiceID: cfg.TwilioVerifyServiceSID,
+		firebaseAuth:          firebaseAuth,
 		r2Presigner:           presigner,
 		r2InitErr:             presignErr,
 	}
