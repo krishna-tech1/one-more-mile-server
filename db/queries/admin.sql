@@ -18,6 +18,8 @@ SELECT m.*,
    WHERE c.merchant_id = m.id
      AND cr.redeemed_at >= NOW() - INTERVAL '7 days') AS weekly_redemptions
 FROM merchants m
+JOIN users u ON m.owner_user_id = u.id
+WHERE u.is_banned = false
 ORDER BY m.created_at DESC;
 
 -- name: BanUser :exec

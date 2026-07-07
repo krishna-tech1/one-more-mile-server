@@ -111,25 +111,41 @@ func (q *Queries) ExpireOverdueRegistrations(ctx context.Context) error {
 }
 
 const getChallengeByID = `-- name: GetChallengeByID :one
-SELECT id, merchant_id, title, description, target_miles, expires_at, created_at, duration_days, reward, reward_image_url
-FROM challenges
-WHERE id = $1
+SELECT c.id, c.merchant_id, m.name as merchant_name, c.title, c.description, c.target_miles, c.expires_at, c.duration_days, c.reward, c.reward_image_url, c.created_at
+FROM challenges c
+JOIN merchants m ON c.merchant_id = m.id
+WHERE c.id = $1
 `
 
-func (q *Queries) GetChallengeByID(ctx context.Context, id uuid.UUID) (Challenge, error) {
+type GetChallengeByIDRow struct {
+	ID             uuid.UUID          `json:"id"`
+	MerchantID     uuid.UUID          `json:"merchant_id"`
+	MerchantName   string             `json:"merchant_name"`
+	Title          string             `json:"title"`
+	Description    string             `json:"description"`
+	TargetMiles    float64            `json:"target_miles"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	DurationDays   int32              `json:"duration_days"`
+	Reward         string             `json:"reward"`
+	RewardImageUrl string             `json:"reward_image_url"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) GetChallengeByID(ctx context.Context, id uuid.UUID) (GetChallengeByIDRow, error) {
 	row := q.db.QueryRow(ctx, getChallengeByID, id)
-	var i Challenge
+	var i GetChallengeByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.MerchantID,
+		&i.MerchantName,
 		&i.Title,
 		&i.Description,
 		&i.TargetMiles,
 		&i.ExpiresAt,
-		&i.CreatedAt,
 		&i.DurationDays,
 		&i.Reward,
 		&i.RewardImageUrl,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -225,32 +241,48 @@ func (q *Queries) ListActiveChallengeIDsForUser(ctx context.Context, arg ListAct
 }
 
 const listActiveChallenges = `-- name: ListActiveChallenges :many
-SELECT id, merchant_id, title, description, target_miles, expires_at, created_at, duration_days, reward, reward_image_url
-FROM challenges
-WHERE expires_at > $1
-ORDER BY created_at DESC
+SELECT c.id, c.merchant_id, m.name as merchant_name, c.title, c.description, c.target_miles, c.expires_at, c.duration_days, c.reward, c.reward_image_url, c.created_at
+FROM challenges c
+JOIN merchants m ON c.merchant_id = m.id
+WHERE c.expires_at > $1
+ORDER BY c.created_at DESC
 `
 
-func (q *Queries) ListActiveChallenges(ctx context.Context, expiresAt pgtype.Timestamptz) ([]Challenge, error) {
+type ListActiveChallengesRow struct {
+	ID             uuid.UUID          `json:"id"`
+	MerchantID     uuid.UUID          `json:"merchant_id"`
+	MerchantName   string             `json:"merchant_name"`
+	Title          string             `json:"title"`
+	Description    string             `json:"description"`
+	TargetMiles    float64            `json:"target_miles"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	DurationDays   int32              `json:"duration_days"`
+	Reward         string             `json:"reward"`
+	RewardImageUrl string             `json:"reward_image_url"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListActiveChallenges(ctx context.Context, expiresAt pgtype.Timestamptz) ([]ListActiveChallengesRow, error) {
 	rows, err := q.db.Query(ctx, listActiveChallenges, expiresAt)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Challenge
+	var items []ListActiveChallengesRow
 	for rows.Next() {
-		var i Challenge
+		var i ListActiveChallengesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.MerchantID,
+			&i.MerchantName,
 			&i.Title,
 			&i.Description,
 			&i.TargetMiles,
 			&i.ExpiresAt,
-			&i.CreatedAt,
 			&i.DurationDays,
 			&i.Reward,
 			&i.RewardImageUrl,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -263,7 +295,7 @@ func (q *Queries) ListActiveChallenges(ctx context.Context, expiresAt pgtype.Tim
 }
 
 const listMerchantChallengesWithStats = `-- name: ListMerchantChallengesWithStats :many
-SELECT c.id, c.merchant_id, c.title, c.description, c.target_miles, c.expires_at, c.created_at, c.duration_days, c.reward, c.reward_image_url,
+SELECT c.id, c.merchant_id, m.name as merchant_name, c.title, c.description, c.target_miles, c.expires_at, c.duration_days, c.reward, c.reward_image_url, c.created_at,
   (SELECT COUNT(*) FROM challenge_registrations cr
    WHERE cr.challenge_id = c.id) AS participants,
   (SELECT CASE WHEN COUNT(*) = 0 THEN 0.0
@@ -275,6 +307,7 @@ SELECT c.id, c.merchant_id, c.title, c.description, c.target_miles, c.expires_at
    JOIN coupons cpn ON cpn.id = crd.coupon_id
    WHERE cpn.challenge_id = c.id) AS redeemed_count
 FROM challenges c
+JOIN merchants m ON c.merchant_id = m.id
 WHERE c.merchant_id = $1
 ORDER BY c.created_at DESC
 `
@@ -282,14 +315,15 @@ ORDER BY c.created_at DESC
 type ListMerchantChallengesWithStatsRow struct {
 	ID             uuid.UUID          `json:"id"`
 	MerchantID     uuid.UUID          `json:"merchant_id"`
+	MerchantName   string             `json:"merchant_name"`
 	Title          string             `json:"title"`
 	Description    string             `json:"description"`
 	TargetMiles    float64            `json:"target_miles"`
 	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	DurationDays   int32              `json:"duration_days"`
 	Reward         string             `json:"reward"`
 	RewardImageUrl string             `json:"reward_image_url"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	Participants   int64              `json:"participants"`
 	CompletionRate interface{}        `json:"completion_rate"`
 	RedeemedCount  int64              `json:"redeemed_count"`
@@ -307,14 +341,15 @@ func (q *Queries) ListMerchantChallengesWithStats(ctx context.Context, merchantI
 		if err := rows.Scan(
 			&i.ID,
 			&i.MerchantID,
+			&i.MerchantName,
 			&i.Title,
 			&i.Description,
 			&i.TargetMiles,
 			&i.ExpiresAt,
-			&i.CreatedAt,
 			&i.DurationDays,
 			&i.Reward,
 			&i.RewardImageUrl,
+			&i.CreatedAt,
 			&i.Participants,
 			&i.CompletionRate,
 			&i.RedeemedCount,
